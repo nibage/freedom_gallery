@@ -61,11 +61,15 @@ jobs:
         run: echo 'Demo screenshot setup/capture failed or was skipped. See the job log; the clean ZIP packaging still runs independently.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build clean application and demo ZIPs
+        env:
+          RELEASE_REQUEST: ${{ github.event.head_commit.message }}
         shell: bash
         run: |
           set -euo pipefail
           if [[ "${GITHUB_REF_NAME}" == v* ]]; then
             VERSION="${GITHUB_REF_NAME}"
+          elif [[ "$GITHUB_REF" == refs/heads/main && "$RELEASE_REQUEST" == "release: v7.9.5" ]]; then
+            VERSION=v7.9.5
           else
             VERSION="main-${GITHUB_SHA:0:7}"
           fi
@@ -102,12 +106,16 @@ jobs:
           retention-days: 30
 
       - name: Publish direct ZIP assets on version tags
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'release: v7.9.5')
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.zip --title "Freedom Gallery $GITHUB_REF_NAME" --generate-notes
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            gh release create "$GITHUB_REF_NAME" dist/*.zip --verify-tag --title "Freedom Gallery $GITHUB_REF_NAME" --generate-notes
+          else
+            gh release create v7.9.5 dist/*.zip --target "$GITHUB_SHA" --title "Freedom Gallery v7.9.5" --generate-notes
+          fi
 
       - name: Refresh README screenshots in the repository
         if: github.ref == 'refs/heads/main' && steps.screenshots.outcome == 'success'
